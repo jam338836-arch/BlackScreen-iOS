@@ -1,0 +1,35 @@
+name: Build BlackScreen
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang make perl git curl ldid dpkg-dev
+
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Build rootless package
+        run: |
+          make package
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackScreen-deb
+          path: packages/*.deb
+          if-no-files-found: error
