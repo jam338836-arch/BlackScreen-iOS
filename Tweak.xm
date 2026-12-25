@@ -1,45 +1,39 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <notify.h>
-#import <dlfcn.h>
 
-@interface SBBacklightController : NSObject
-+ (instancetype)sharedInstance;
-- (void)setIdleTimerDisabled:(BOOL)disabled forReason:(NSString *)reason;
-@end
-
-typedef void (*BKSHIDSetBacklightFactorFn)(float factor, int duration);
-
-static float gSavedBacklight = -1.0f;
+static CGFloat gSavedBrightness = -1.0;
 static BOOL gBlackScreenEnabled = NO;
-static BKSHIDSetBacklightFactorFn gSetBacklightFactor = NULL;
+static NSUInteger gSession = 0;
 
-static void BSSetBacklight(float factor) {
-    if (!gSetBacklightFactor) {
-        void *handle = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_LAZY);
-        if (handle) {
-            gSetBacklightFactor = (BKSHIDSetBacklightFactorFn)dlsym(handle, "BKSHIDServicesSetBacklightFactorWithFadeDuration");
-        }
-    }
-
-    if (gSetBacklightFactor) {
-        gSetBacklightFactor(factor, 0);
-    } else {
-        NSLog(@"[BlackScreen] BKSHIDServicesSetBacklightFactorWithFadeDuration unavailable");
-    }
-}
+static void BSDisable(void);
 
 static void BSEnable(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (gBlackScreenEnabled) return;
 
-        gSavedBacklight = [UIScreen mainScreen].brightness;
-        if (gSavedBacklight <= 0.001f) gSavedBacklight = 0.5f;
+        UIScreen *screen = [UIScreen mainScreen];
+        gSavedBrightness = screen.brightness;
+        if (gSavedBrightness <= 0.001f) gSavedBrightness = 0.5f;
 
-        [[%c(SBBacklightController) sharedInstance] setIdleTimerDisabled:YES forReason:@"com.jam338836.blackscreen"];
+        UIApplication *app = [UIApplication sharedApplication];
+        app.idleTimerDisabled = YES;
+
         gBlackScreenEnabled = YES;
-        BSSetBacklight(0.0f);
-        NSLog(@"[BlackScreen] backlight set to zero");
+        NSUInteger session = ++gSession;
+
+        // Public UIKit API only. This dims the display to minimum brightness;
+        // it does not claim to switch off the physical backlight.
+        screen.brightness = 0.0f;
+        NSLog(@"[BlackScreen] minimum brightness enabled; 15s failsafe armed");
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            if (gBlackScreenEnabled && gSession == session) {
+                NSLog(@"[BlackScreen] failsafe restoring display");
+                BSDisable();
+            }
+        });
     });
 }
 
@@ -47,11 +41,13 @@ static void BSDisable(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gBlackScreenEnabled) return;
 
-        float restore = (gSavedBacklight > 0.001f && gSavedBacklight <= 1.0f) ? gSavedBacklight : 0.5f;
-        BSSetBacklight(restore);
-        [[%c(SBBacklightController) sharedInstance] setIdleTimerDisabled:NO forReason:@"com.jam338836.blackscreen"];
+        CGFloat restore = (gSavedBrightness > 0.001f && gSavedBrightness <= 1.0f)
+                            ? gSavedBrightness : 0.5f;
+        [UIScreen mainScreen].brightness = restore;
+        [UIApplication sharedApplication].idleTimerDisabled = NO;
         gBlackScreenEnabled = NO;
-        NSLog(@"[BlackScreen] backlight restored");
+        ++gSession;
+        NSLog(@"[BlackScreen] display brightness restored");
     });
 }
 
@@ -69,6 +65,6 @@ static void BSDisable(void) {
             BSDisable();
         });
 
-        NSLog(@"[BlackScreen] loaded. Send Darwin notifications to toggle.");
+        NSLog(@"[BlackScreen] safe UIKit mode loaded");
     }
 }
