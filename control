@@ -1,1 +1,9 @@
-
+Package: com.jam338836.blackscreen
+Name: BlackScreen
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Turn off the iPhone display while keeping the device active.
+Maintainer: jam338836-arch
+Author: jam338836-arch
+Section: Tweaks
+Depends: mobilesubstrate
