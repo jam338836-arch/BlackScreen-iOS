@@ -23,6 +23,7 @@ jobs:
       - name: Build rootless package
         run: |
           export THEOS="$GITHUB_WORKSPACE/theos"
+          chmod 755 layout/var/jb/usr/bin/blackscreenctl
           make package
 
       - name: Upload Debian package
