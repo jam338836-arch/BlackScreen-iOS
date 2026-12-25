@@ -1,0 +1,6 @@
+#!/bin/sh
+case "$1" in
+  on)  /usr/bin/notifyutil -p com.jam338836.blackscreen/on ;;
+  off) /usr/bin/notifyutil -p com.jam338836.blackscreen/off ;;
+  *) echo "Usage: blackscreenctl on|off" >&2; exit 2 ;;
+esac
